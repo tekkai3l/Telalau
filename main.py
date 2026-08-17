@@ -3,124 +3,112 @@ import os
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
 
-logging.basicConfig(
-    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-    level=logging.INFO,
-)
-logger = logging.getLogger("teach_team_bot")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+logger = logging.getLogger(__name__)
 
-BOT_TOKEN = os.getenv("BOT_TOKEN")
-CREATOR = os.getenv("CREATOR", "@techqy")
-TEAM_NAME = os.getenv("TEAM_NAME", "Teach Team")
-PRODUCT_NAME = os.getenv("PRODUCT_NAME", "ПО Teach Team")
-PRICE_RUB = os.getenv("PRICE_RUB", "400")
-PRICE_USD = os.getenv("PRICE_USD", "5")
-REVIEWS_URL = os.getenv("REVIEWS_URL", "")
-SUPPORT_URL = os.getenv("SUPPORT_URL", "")
-CREATOR_URL = os.getenv("CREATOR_URL", "https://t.me/techqy")
-PAYMENT_URL = os.getenv("PAYMENT_URL", "")
-
+BOT_TOKEN = os.environ.get("BOT_TOKEN")
 if not BOT_TOKEN:
-    raise RuntimeError("BOT_TOKEN is not set. Add it to Railway Variables.")
+    raise RuntimeError("BOT_TOKEN environment variable is required.")
 
-def menu():
-    rows = [
-        [InlineKeyboardButton(f"🛒 Купить — {PRICE_USD}$ / {PRICE_RUB}₽", callback_data="buy")],
-        [
-            InlineKeyboardButton("💬 Поддержка", callback_data="support"),
-            InlineKeyboardButton("✉️ Создателю", callback_data="creator"),
-        ],
-        [InlineKeyboardButton("⭐ Отзывы", callback_data="reviews")],
-    ]
-    return InlineKeyboardMarkup(rows)
+CREATOR = os.environ.get("CREATOR", "@techqy")
+TEAM_NAME = os.environ.get("TEAM_NAME", "Teach Team")
+PRODUCT_NAME = os.environ.get("PRODUCT_NAME", "ПО Teach Team")
+PRICE_RUB = os.environ.get("PRICE_RUB", "400")
+PRICE_USD = os.environ.get("PRICE_USD", "5")
+PAYMENT_URL = os.environ.get("PAYMENT_URL", "")
+SUPPORT_URL = os.environ.get("SUPPORT_URL", "")
+REVIEWS_URL = os.environ.get("REVIEWS_URL", "")
+CREATOR_URL = os.environ.get("CREATOR_URL", "https://t.me/techqy")
 
 WELCOME = f"""👋 Привет! Добро пожаловать в {TEAM_NAME}.
 
-Здесь можно приобрести {PRODUCT_NAME} — легальный цифровой продукт от нашей команды.
+🛍 Здесь можно приобрести {PRODUCT_NAME} — легальный цифровой продукт нашей команды.
 
 💰 Цена: {PRICE_USD}$ / {PRICE_RUB}₽
 
-На разработку и улучшение проекта уже было вложено 16 450 ₽.
-Небольшая стоимость продукта помогает нам продолжать разработку, исправлять ошибки и выпускать обновления.
+На разработку и улучшение проекта уже вложено 16 450 ₽.
+Небольшая цена помогает нам продолжать разработку, исправлять ошибки и выпускать обновления.
 
-Создатель: {CREATOR}
+👤 Создатель: {CREATOR}
 
-Выберите действие ниже 👇"""
+Выберите действие:"""
+
+def main_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(f"🛒 Купить — {PRICE_USD}$ / {PRICE_RUB}₽", callback_data="buy")],
+        [InlineKeyboardButton("💬 Поддержка", callback_data="support"),
+         InlineKeyboardButton("✉️ Создателю", callback_data="creator")],
+        [InlineKeyboardButton("⭐ Отзывы", callback_data="reviews")],
+    ])
+
+def back_keyboard():
+    return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="back")]])
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(WELCOME, reply_markup=menu())
+    if update.message:
+        await update.message.reply_text(WELCOME, reply_markup=main_keyboard())
 
-async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+
+    if query.data == "back":
+        await query.edit_message_text(WELCOME, reply_markup=main_keyboard())
+        return
 
     if query.data == "buy":
         if PAYMENT_URL:
-            text = (
-                f"🛒 {PRODUCT_NAME}\n\n"
-                f"Стоимость: {PRICE_USD}$ / {PRICE_RUB}₽\n\n"
-                "Для оплаты нажмите кнопку ниже. После оплаты свяжитесь с поддержкой "
-                "для получения легального цифрового продукта."
-            )
-            kb = InlineKeyboardMarkup([
+            keyboard = InlineKeyboardMarkup([
                 [InlineKeyboardButton("💳 Перейти к оплате", url=PAYMENT_URL)],
-                [InlineKeyboardButton("⬅️ Назад", callback_data="back")],
+                [InlineKeyboardButton("⬅️ Назад", callback_data="back")]
             ])
+            text = f"🛒 {PRODUCT_NAME}\n\nСтоимость: {PRICE_USD}$ / {PRICE_RUB}₽\n\nНажмите кнопку ниже для оплаты."
         else:
-            text = (
-                f"🛒 {PRODUCT_NAME}\n\n"
-                f"Стоимость: {PRICE_USD}$ / {PRICE_RUB}₽\n\n"
-                "Платёжная ссылка пока не настроена. Обратитесь в поддержку."
-            )
-            kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="back")]])
-        await query.edit_message_text(text, reply_markup=kb)
-
+            keyboard = back_keyboard()
+            text = f"🛒 {PRODUCT_NAME}\n\nСтоимость: {PRICE_USD}$ / {PRICE_RUB}₽\n\nПлатёжная ссылка пока не настроена.\nОбратитесь к создателю: {CREATOR}"
     elif query.data == "support":
         if SUPPORT_URL:
-            kb = InlineKeyboardMarkup([
+            keyboard = InlineKeyboardMarkup([
                 [InlineKeyboardButton("💬 Открыть поддержку", url=SUPPORT_URL)],
-                [InlineKeyboardButton("⬅️ Назад", callback_data="back")],
+                [InlineKeyboardButton("⬅️ Назад", callback_data="back")]
             ])
-            text = "💬 Нужна помощь? Нажмите кнопку ниже."
+            text = "💬 Нажмите кнопку ниже, чтобы открыть поддержку."
         else:
-            kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="back")]])
-            text = f"💬 Поддержка: напишите создателю {CREATOR}."
-        await query.edit_message_text(text, reply_markup=kb)
-
+            keyboard = back_keyboard()
+            text = f"💬 Поддержка: {CREATOR}"
     elif query.data == "creator":
-        kb = InlineKeyboardMarkup([
+        keyboard = InlineKeyboardMarkup([
             [InlineKeyboardButton("✉️ Написать создателю", url=CREATOR_URL)],
-            [InlineKeyboardButton("⬅️ Назад", callback_data="back")],
+            [InlineKeyboardButton("⬅️ Назад", callback_data="back")]
         ])
-        await query.edit_message_text(
-            f"✉️ Создатель: {CREATOR}\n\nПо вопросам проекта и сотрудничества используйте кнопку ниже.",
-            reply_markup=kb,
-        )
-
+        text = f"👤 Создатель: {CREATOR}"
     elif query.data == "reviews":
         if REVIEWS_URL:
-            kb = InlineKeyboardMarkup([
+            keyboard = InlineKeyboardMarkup([
                 [InlineKeyboardButton("⭐ Открыть отзывы", url=REVIEWS_URL)],
-                [InlineKeyboardButton("⬅️ Назад", callback_data="back")],
+                [InlineKeyboardButton("⬅️ Назад", callback_data="back")]
             ])
             text = "⭐ Отзывы пользователей:"
         else:
-            kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="back")]])
+            keyboard = back_keyboard()
             text = "⭐ Раздел отзывов пока не настроен."
-        await query.edit_message_text(text, reply_markup=kb)
+    else:
+        return
 
-    elif query.data == "back":
-        await query.edit_message_text(WELCOME, reply_markup=menu())
+    await query.edit_message_text(text, reply_markup=keyboard)
 
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
-    logger.exception("Unhandled exception", exc_info=context.error)
+    logger.exception("Telegram bot error", exc_info=context.error)
 
 def main():
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(CallbackQueryHandler(button))
+    app.add_handler(CallbackQueryHandler(buttons))
     app.add_error_handler(error_handler)
-    app.run_polling(allowed_updates=Update.ALL_TYPES)
+    logger.info("Teach Team bot is starting...")
+    app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)
 
 if __name__ == "__main__":
     main()
