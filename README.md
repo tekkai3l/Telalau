@@ -1,11 +1,20 @@
-# Teach Team Bot — Railway
+# plutcr store — Railway
 
-1. Создайте Railway Service и загрузите эту папку.
-2. Railway найдёт Dockerfile в корне.
-3. В Variables добавьте BOT_TOKEN и значения из .env.example.
-4. Deploy.
-5. Если требуется Start Command: python main.py.
+Telegram shop template for a legal digital product.
 
-Бот использует Telegram polling, публичный webhook-порт не нужен.
+Railway Variables:
+BOT_TOKEN
+CRYPTO_TOKEN
+PRICE_USD=5
+CRYPTO_ASSET=USDT
+CREATOR=@techqy
+CREATOR_URL=https://t.me/techqy
+SUPPORT_URL=https://t.me/techqy
+REVIEWS_URL=https://t.me/techqy
 
-Важно: токены, опубликованные в чате, считаются скомпрометированными. Перевыпустите Telegram-токен и добавьте новый в Railway Variables.
+Start command if needed: python main.py
+
+Crypto Pay API: https://pay.crypt.bot/api/
+The Crypto Pay API token is sent in the Crypto-Pay-API-Token header.
+
+IMPORTANT: tokens pasted into chat are exposed. Revoke/rotate them and put only new values into Railway Variables.

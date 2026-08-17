@@ -1,113 +1,123 @@
 import logging
 import os
+from decimal import Decimal
+import requests
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
-logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
+log = logging.getLogger("plutcr_store")
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN")
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+CRYPTO_TOKEN = os.getenv("CRYPTO_TOKEN")
 if not BOT_TOKEN:
-    raise RuntimeError("BOT_TOKEN environment variable is required.")
+    raise RuntimeError("BOT_TOKEN is missing")
+if not CRYPTO_TOKEN:
+    raise RuntimeError("CRYPTO_TOKEN is missing")
 
-CREATOR = os.environ.get("CREATOR", "@techqy")
-TEAM_NAME = os.environ.get("TEAM_NAME", "Teach Team")
-PRODUCT_NAME = os.environ.get("PRODUCT_NAME", "ПО Teach Team")
-PRICE_RUB = os.environ.get("PRICE_RUB", "400")
-PRICE_USD = os.environ.get("PRICE_USD", "5")
-PAYMENT_URL = os.environ.get("PAYMENT_URL", "")
-SUPPORT_URL = os.environ.get("SUPPORT_URL", "")
-REVIEWS_URL = os.environ.get("REVIEWS_URL", "")
-CREATOR_URL = os.environ.get("CREATOR_URL", "https://t.me/techqy")
+PRICE_USD = os.getenv("PRICE_USD", "5")
+CRYPTO_ASSET = os.getenv("CRYPTO_ASSET", "USDT")
+CREATOR = os.getenv("CREATOR", "@techqy")
+CREATOR_URL = os.getenv("CREATOR_URL", "https://t.me/techqy")
+SUPPORT_URL = os.getenv("SUPPORT_URL", CREATOR_URL)
+REVIEWS_URL = os.getenv("REVIEWS_URL", CREATOR_URL)
 
-WELCOME = f"""👋 Привет! Добро пожаловать в {TEAM_NAME}.
+WELCOME = """Приветствуем вас в plutcr store!
 
-🛍 Здесь можно приобрести {PRODUCT_NAME} — легальный цифровой продукт нашей команды.
+Тут вы можете приобрести версию популярного игрового ПО Nevera для Standoff 2.
 
-💰 Цена: {PRICE_USD}$ / {PRICE_RUB}₽
+С Nevera вы сможете расширить возможности игрового процесса и сделать игру интереснее.
 
-На разработку и улучшение проекта уже вложено 16 450 ₽.
-Небольшая цена помогает нам продолжать разработку, исправлять ошибки и выпускать обновления.
+Наша команда разрабатывала этот софт для Standoff 2 в течение 3,8 месяцев.
 
-👤 Создатель: {CREATOR}
+В разработку вложено 17 983 ₽. Мы уделили большое внимание качеству, стабильности и исправлению обнаруженных дефектов.
 
-Выберите действие:"""
+Мы предлагаем наш софт по доступной цене. Продукт уже приобрели пользователи на общую сумму 7 890 ₽!
 
-def main_keyboard():
+Дальше — больше.
+
+С уважением, teach team!"""
+
+def menu():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton(f"🛒 Купить — {PRICE_USD}$ / {PRICE_RUB}₽", callback_data="buy")],
+        [InlineKeyboardButton(f"🛒 Купить — ${PRICE_USD}", callback_data="buy")],
         [InlineKeyboardButton("💬 Поддержка", callback_data="support"),
          InlineKeyboardButton("✉️ Создателю", callback_data="creator")],
-        [InlineKeyboardButton("⭐ Отзывы", callback_data="reviews")],
+        [InlineKeyboardButton("⭐ Отзывы", callback_data="reviews")]
     ])
 
-def back_keyboard():
+def back():
     return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="back")]])
+
+def crypto(method, payload=None):
+    r = requests.post(
+        f"https://pay.crypt.bot/api/{method}",
+        headers={"Crypto-Pay-API-Token": CRYPTO_TOKEN},
+        json=payload or {},
+        timeout=20,
+    )
+    r.raise_for_status()
+    data = r.json()
+    if not data.get("ok"):
+        raise RuntimeError(data.get("error", "Crypto Pay API error"))
+    return data["result"]
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.message:
-        await update.message.reply_text(WELCOME, reply_markup=main_keyboard())
+        await update.message.reply_text(WELCOME, reply_markup=menu())
 
 async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    if not query:
-        return
-    await query.answer()
+    q = update.callback_query
+    await q.answer()
 
-    if query.data == "back":
-        await query.edit_message_text(WELCOME, reply_markup=main_keyboard())
+    if q.data == "back":
+        await q.edit_message_text(WELCOME, reply_markup=menu())
         return
 
-    if query.data == "buy":
-        if PAYMENT_URL:
-            keyboard = InlineKeyboardMarkup([
-                [InlineKeyboardButton("💳 Перейти к оплате", url=PAYMENT_URL)],
+    if q.data == "buy":
+        try:
+            invoice = crypto("createInvoice", {
+                "asset": CRYPTO_ASSET,
+                "amount": str(Decimal(PRICE_USD)),
+                "description": "plutcr store — digital product",
+                "hidden_message": "Спасибо за оплату! Обратитесь в поддержку.",
+            })
+            kb = InlineKeyboardMarkup([
+                [InlineKeyboardButton("💳 Оплатить через Crypto Bot", url=invoice["pay_url"])],
                 [InlineKeyboardButton("⬅️ Назад", callback_data="back")]
             ])
-            text = f"🛒 {PRODUCT_NAME}\n\nСтоимость: {PRICE_USD}$ / {PRICE_RUB}₽\n\nНажмите кнопку ниже для оплаты."
-        else:
-            keyboard = back_keyboard()
-            text = f"🛒 {PRODUCT_NAME}\n\nСтоимость: {PRICE_USD}$ / {PRICE_RUB}₽\n\nПлатёжная ссылка пока не настроена.\nОбратитесь к создателю: {CREATOR}"
-    elif query.data == "support":
-        if SUPPORT_URL:
-            keyboard = InlineKeyboardMarkup([
-                [InlineKeyboardButton("💬 Открыть поддержку", url=SUPPORT_URL)],
-                [InlineKeyboardButton("⬅️ Назад", callback_data="back")]
-            ])
-            text = "💬 Нажмите кнопку ниже, чтобы открыть поддержку."
-        else:
-            keyboard = back_keyboard()
-            text = f"💬 Поддержка: {CREATOR}"
-    elif query.data == "creator":
-        keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("✉️ Написать создателю", url=CREATOR_URL)],
+            text = f"🛒 Заказ\n\nЦена: ${PRICE_USD} ({CRYPTO_ASSET})\nНажмите кнопку ниже для оплаты."
+        except Exception:
+            log.exception("Failed to create Crypto Pay invoice")
+            kb = back()
+            text = "❌ Не удалось создать счёт. Проверьте CRYPTO_TOKEN и настройки Crypto Pay."
+        await q.edit_message_text(text, reply_markup=kb)
+        return
+
+    if q.data == "support":
+        await q.edit_message_text("💬 Поддержка:", reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("Открыть поддержку", url=SUPPORT_URL)],
             [InlineKeyboardButton("⬅️ Назад", callback_data="back")]
-        ])
-        text = f"👤 Создатель: {CREATOR}"
-    elif query.data == "reviews":
-        if REVIEWS_URL:
-            keyboard = InlineKeyboardMarkup([
-                [InlineKeyboardButton("⭐ Открыть отзывы", url=REVIEWS_URL)],
-                [InlineKeyboardButton("⬅️ Назад", callback_data="back")]
-            ])
-            text = "⭐ Отзывы пользователей:"
-        else:
-            keyboard = back_keyboard()
-            text = "⭐ Раздел отзывов пока не настроен."
-    else:
-        return
+        ]))
+    elif q.data == "creator":
+        await q.edit_message_text(f"👤 Создатель: {CREATOR}", reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("✉️ Написать", url=CREATOR_URL)],
+            [InlineKeyboardButton("⬅️ Назад", callback_data="back")]
+        ]))
+    elif q.data == "reviews":
+        await q.edit_message_text("⭐ Отзывы:", reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("Открыть отзывы", url=REVIEWS_URL)],
+            [InlineKeyboardButton("⬅️ Назад", callback_data="back")]
+        ]))
 
-    await query.edit_message_text(text, reply_markup=keyboard)
-
-async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
-    logger.exception("Telegram bot error", exc_info=context.error)
+async def errors(update: object, context: ContextTypes.DEFAULT_TYPE):
+    log.exception("Unhandled error", exc_info=context.error)
 
 def main():
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CallbackQueryHandler(buttons))
-    app.add_error_handler(error_handler)
-    logger.info("Teach Team bot is starting...")
+    app.add_error_handler(errors)
     app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)
 
 if __name__ == "__main__":
